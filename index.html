@@ -31,7 +31,8 @@ h1,h2,h3{margin:.3em 0;color:var(--au)}
 #ts{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:99;display:flex;flex-direction:column;gap:6px}
 #ts div{background:#2a160a;border:1px solid var(--au);padding:9px 14px;border-radius:9px}#ts .e{background:#7f1d1d}
 /* Bài vẽ bằng CSS */
-.cd{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:54px;height:78px;margin:2px;background:#fffaf0;color:#2b170b;border-radius:7px;font-size:19px;line-height:1.1;box-shadow:0 2px 5px #0006;cursor:pointer;user-select:none;transition:transform .12s;animation:deal .35s both}
+.cd{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:54px;height:78px;margin:2px;background:#fffaf0;color:#2b170b;border-radius:7px;font-size:19px;line-height:1.1;box-shadow:0 2px 5px #0006;cursor:pointer;user-select:none;transition:transform .12s}
+.cd.dl{animation:deal .35s both}
 .cd.rd{color:#c01818}.cd.sel{transform:translateY(-16px);box-shadow:0 0 0 3px var(--au)}.cd.st{cursor:default}
 .cd.bk{background:repeating-linear-gradient(45deg,#3b2417,#3b2417 5px,#5a3a26 5px,#5a3a26 10px);color:transparent;border:2px solid #fff}
 @keyframes deal{from{transform:translateY(-120px) rotate(-25deg);opacity:0}}
@@ -44,7 +45,7 @@ h1,h2,h3{margin:.3em 0;color:var(--au)}
 .cf{position:fixed;top:-30px;font-size:26px;z-index:98;animation:fall 3s linear forwards;pointer-events:none}
 @keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
 @media(max-width:600px){.cd{width:44px;height:66px;font-size:16px}.code{font-size:34px}}
-@media(prefers-reduced-motion:reduce){.cd,.cf{animation:none}}
+@media(prefers-reduced-motion:reduce){.cd.dl,.cf{animation:none}}
 </style></head><body>
 <div id="bd">🔴 Mất kết nối</div><div id="v"></div><div id="ts"></div>
 <script type="module">
@@ -59,7 +60,7 @@ const G={tl:{n:'Tiến Lên Miền Nam',i:'🃏',min:2,max:4,d:'13 lá/người,
  sl:{n:'Sâm Lộc',i:'🎲',min:2,max:4,d:'10 lá, báo 1 lá, thối 2'}};
 const rk=['3','4','5','6','7','8','9','10','J','Q','K','A','2'],su=['♠','♣','♦','♥'];
 const R=i=>i>>2; // hạng 0..12 (3<...<K<A<2); id = hạng*4 + chất (♠<♣<♦<♥) → so id = so lá
-let sb,me,room=null,msgs=[],hand=[],sel=new Set(),pick='tl',ch=null,dealSeen=null,celeb=null,bySuit=false,local=false,botH={},bt=null;
+let sb,me,room=null,msgs=[],hand=[],sel=new Set(),pick='tl',ch=null,dealSeen=null,celeb=null,bySuit=false,local=false,botH={},bt=null,fresh=false,hintI=0,hintK=null,tbKey='';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
 const toast=(m,e)=>{const d=document.createElement('div');d.textContent=m;if(e)d.className='e';$('ts').append(d);setTimeout(()=>d.remove(),3200)};
@@ -127,7 +128,7 @@ async function sync(){
  if(room.trang_thai=='cho'){hand=[];sel.clear();dealSeen=null}
  else if(room.bai_tren_ban.deal!=dealSeen){ // chỉ tải bài của mình khi có ván mới (RLS: chỉ đọc được bài của chính mình)
   const{data}=await sb.from('tay_bai').select('bai').eq('ma_phong',room.ma_phong).eq('user_id',me.id).maybeSingle();
-  hand=data?.bai||[];dealSeen=room.bai_tren_ban.deal;sel.clear();sfx.deal()}
+  hand=data?.bai||[];dealSeen=room.bai_tren_ban.deal;sel.clear();fresh=true;sfx.deal()}
  render()}
 function render(){
  const ci=$('ci')?.value,f=document.activeElement?.id;
@@ -159,7 +160,7 @@ async function startGame(){
  if(room.game=='tl'&&ps.length<4){ps=[...ps];for(let i=0;ps.length<4;i++)ps.push({id:'bot'+i,ten:'🤖 Máy '+'ABC'[i],ready:true,bot:true})} // Tiến Lên luôn đủ 4 người: máy ngồi ghế trống
  const d=[...Array(52).keys()];for(let i=51;i>0;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}
  const per=room.game=='tl'?13:3,hs=ps.map((p,i)=>({ma_phong:room.ma_phong,user_id:p.id,bai:d.slice(i*per,(i+1)*per).sort((a,b)=>a-b)}));
- botH={};ps.forEach((p,i)=>{if(p.bot)botH[p.id]=hs[i].bai}); // bài của máy chỉ nằm trong máy chủ phòng
+ fresh=true;botH={};ps.forEach((p,i)=>{if(p.bot)botH[p.id]=hs[i].bai}); // bài của máy chỉ nằm trong máy chủ phòng
  if(local){hand=hs[0].bai;sel.clear();sfx.deal()}
  else{await sb.from('tay_bai').delete().eq('ma_phong',room.ma_phong);
   const{error}=await sb.from('tay_bai').insert(hs.filter((h,i)=>!ps[i].bot));if(error)return toast('Lỗi chia bài: '+error.message,1)}
@@ -171,10 +172,12 @@ async function startGame(){
  await mut(()=>({nguoi_choi:ps,trang_thai:'choi',bai_tren_ban:st,luot_hien_tai:turn,nguoi_thang:null}))}
 const newGame=()=>local?startGame():mut(r=>({trang_thai:'cho',bai_tren_ban:{},nguoi_thang:r.nguoi_thang,nguoi_choi:r.nguoi_choi.map(p=>({...p,ready:p.id==r.chu_phong}))}));
 /* ===== QUÂN BÀI ===== */
-const cardH=(id,click)=>`<div class="cd ${R(id)==undefined?'':(id&3)>1?'rd':''} ${click?(sel.has(id)?'sel':''):'st'}" ${click?`tabindex="0" onclick="tg(${id})" onkeydown="if(event.key=='Enter')tg(${id})"`:''} style="animation-delay:${click?(hand.indexOf(id)*40):0}ms"><b>${rk[R(id)]}</b><span>${su[id&3]}</span></div>`;
+const cardH=(id,click,anim)=>`<div class="cd ${(id&3)>1?'rd':''} ${anim?'dl':''} ${click&&sel.has(id)?'sel':''} ${click?'':'st'}" data-id="${id}" ${click?`tabindex="0" onclick="tg(${id})" onkeydown="if(event.key=='Enter')tg(${id})"`:''} style="animation-delay:${anim&&click?hand.indexOf(id)*40:0}ms"><b>${rk[R(id)]}</b><span>${su[id&3]}</span></div>`;
 const backH=()=>`<div class="cd bk st">.</div>`;
 const toggleSuit=()=>{bySuit=!bySuit;render()};
-const tg=id=>{sel.has(id)?sel.delete(id):sel.add(id);render()};
+const tg=id=>{sel.has(id)?sel.delete(id):sel.add(id); // chỉ đổi class của lá bài, không vẽ lại cả bàn
+ document.querySelector(`.hand .cd[data-id="${id}"]`)?.classList.toggle('sel',sel.has(id));
+ const b=$('bplay'),r=room;if(b)b.disabled=!(r.trang_thai=='choi'&&r.nguoi_choi[r.luot_hien_tai]?.id==me.id&&sel.size)};
 /* ===== KẾT THÚC VÁN: điểm ảo (localStorage) + lịch sử ===== */
 function startLocal(){ // chơi với máy: tạo phòng ảo trong bộ nhớ, bot tự đánh
  if(!G[pick].ok)return toast('Game này có ở phần 2. Chọn Tiến Lên hoặc Ba Cây.',1);
@@ -232,6 +235,14 @@ function cands(h){const out=[],g={};h.forEach(i=>(g[R(i)]??=[]).push(i));
  for(let s=0;s<=9;s++)for(const L of[3,4]){ // 3-4 đôi thông
   if(s+L-1>11)continue;const rs=[...Array(L).keys()].map(k=>g[s+k]);if(rs.some(x=>!x||x.length<2))continue;out.push(rs.flatMap(x=>x.slice(0,2)))}
  return out.map(ids=>{ids.sort((x,y)=>x-y);return{ids,a:ana(ids)}}).filter(c=>c.a)}
+const tlOrder=L=>L?(x,y)=>((x.a.t==L.a.t&&x.a.n==L.a.n)?0:1)-((y.a.t==L.a.t&&y.a.n==L.a.n)?0:1)||x.a.k-y.a.k:(x,y)=>x.ids[0]-y.ids[0]||y.a.n-x.a.n;
+// Gợi ý: chọn sẵn bộ bài hợp lệ nhỏ nhất; bấm lần nữa để xem gợi ý kế tiếp
+function tlHint(){const r=room,st=r.bai_tren_ban;
+ if(r.trang_thai!='choi'||r.nguoi_choi[r.luot_hien_tai]?.id!=me.id)return toast('Chưa tới lượt bạn',1);
+ const L=st.last,cs=cands(hand).filter(c=>(!st.first||c.ids.includes(0))&&(!L||beat(c.a,L.a)));
+ if(!cs.length)return toast(L?'Không có bài chặn được, hãy bỏ lượt':'Không có nước đi',1);
+ if(hintK!=r.updated_at){hintK=r.updated_at;hintI=0}
+ cs.sort(tlOrder(L));const c=cs[hintI++%cs.length];sel.clear();c.ids.forEach(i=>sel.add(i));render()}
 function botSched(){clearTimeout(bt);const r=room;if(r.trang_thai!='choi'||r.game!='tl'||(!local&&r.chu_phong!=me.id))return; // chỉ máy chủ phòng điều khiển bot
  const p=r.nguoi_choi[r.luot_hien_tai];if(!p?.bot)return;bt=setTimeout(()=>botTL(p.id),1000)}
 function botTL(uid){
@@ -240,16 +251,18 @@ function botTL(uid){
  const cs=cands(h).filter(c=>(!st.first||c.ids.includes(0))&&(!L||beat(c.a,L.a)));
  if(!cs.length)return L?tlPassFor(uid):tlMove(uid,[h[0]]);
  // đi trước: ra bộ nhiều lá bắt đầu từ lá nhỏ nhất; đi theo: ưu tiên cùng loại, nhỏ nhất (chỉ chặt khi bắt buộc)
- cs.sort(L?(x,y)=>((x.a.t==L.a.t&&x.a.n==L.a.n)?0:1)-((y.a.t==L.a.t&&y.a.n==L.a.n)?0:1)||x.a.k-y.a.k:(x,y)=>x.ids[0]-y.ids[0]||y.a.n-x.a.n);
+ cs.sort(tlOrder(L));
  tlMove(uid,cs[0].ids)}
+const tbAnim=st=>{const k=st.last?st.last.ids.join()+st.last.uid:'';const a=k!=tbKey;tbKey=k;return a}; // chỉ hiệu ứng khi có bài mới ra bàn
 function render_tienlen(){
+ const fr=fresh;fresh=false;
  const r=room,st=r.bai_tren_ban,ps=r.nguoi_choi,mi=ps.findIndex(p=>p.id==me.id),play=r.trang_thai=='choi',my=play&&r.luot_hien_tai==mi,cur=ps[r.luot_hien_tai];
  if(!play&&r.nguoi_thang)endGame(r.nguoi_thang==me.id,r.nguoi_thang==me.id?10*(ps.length-1):-10,r.nguoi_thang==me.id?'Thắng Tiến Lên':'Thua Tiến Lên');
  $('v').innerHTML=`<h2>🃏 Tiến Lên · ${r.ma_phong}</h2>
  <div class="ops">${ps.filter(p=>p.id!=me.id).map(p=>`<div class="op ${play&&cur?.id==p.id?'turn':''}">${esc(p.ten)}<br>🂠 ×${st.cnt?.[p.id]??0}${st.passes?.includes(p.id)?'<br><small>bỏ lượt</small>':''}</div>`).join('')}</div>
- <div class="felt">${!play?`<div class="win">🏆 ${esc(nm(r.nguoi_thang))} thắng!</div>`:''}<div class="tb">${st.last?st.last.ids.map(i=>cardH(i)).join(''):''}</div><small>${st.last?esc(nm(st.last.uid))+' vừa đánh':'Bàn trống, đánh tự do'}${play?' · Lượt: <b>'+esc(cur?.ten||'')+'</b>':''}</small></div>
- <div class="hand">${(bySuit?[...hand].sort((a,b)=>(a&3)-(b&3)||a-b):hand).map(i=>cardH(i,1)).join('')}</div>
- <div class="row" style="justify-content:center;margin-top:8px"><button onclick="tlPlay()" ${my&&sel.size?'':'disabled'}>Đánh</button><button class="o" onclick="tlPass()" ${my&&st.last?'':'disabled'}>Bỏ lượt</button><button class="o" onclick="toggleSuit()">Sắp xếp</button>${!play&&r.chu_phong==me.id?'<button onclick="newGame()">Ván mới</button>':''}<button class="o" onclick="leave()">Rời phòng</button></div>${chatBox()}`;chatUpd()}
+ <div class="felt">${!play?`<div class="win">🏆 ${esc(nm(r.nguoi_thang))} thắng!</div>`:''}<div class="tb">${st.last?st.last.ids.map(i=>cardH(i,0,tbAnim(st))).join(''):''}</div><small>${st.last?esc(nm(st.last.uid))+' vừa đánh':'Bàn trống, đánh tự do'}${play?' · Lượt: <b>'+esc(cur?.ten||'')+'</b>':''}</small></div>
+ <div class="hand">${(bySuit?[...hand].sort((a,b)=>(a&3)-(b&3)||a-b):hand).map(i=>cardH(i,1,fr)).join('')}</div>
+ <div class="row" style="justify-content:center;margin-top:8px"><button id="bplay" onclick="tlPlay()" ${my&&sel.size?'':'disabled'}>Đánh</button><button class="o" onclick="tlHint()" ${my?'':'disabled'}>💡 Gợi ý</button><button class="o" onclick="tlPass()" ${my&&st.last?'':'disabled'}>Bỏ lượt</button><button class="o" onclick="toggleSuit()">Sắp xếp</button>${!play&&r.chu_phong==me.id?'<button onclick="newGame()">Ván mới</button>':''}<button class="o" onclick="leave()">Rời phòng</button></div>${chatBox()}`;chatUpd()}
 /* ===== BA CÂY: điểm = tổng % 10; Sáp > Liêng > Ảnh > 9...0 ===== */
 const nat=i=>{const x=R(i);return x<11?x+3:x-10}; // A=1, 2=2, 3..K = 3..13
 function bcScore(ids){const n=ids.map(nat).sort((a,b)=>a-b),pt=n.reduce((s,x)=>s+Math.min(x,10),0)%10;
@@ -270,7 +283,7 @@ function render_bacay(){
  ${mine?'':`<div class="hand">${hand.map(i=>cardH(i)).join('')}</div>`}
  <div class="row" style="justify-content:center"><button onclick="bcFlip()" ${mine||done?'disabled':''}>🂠 Lật bài</button>${done&&r.chu_phong==me.id?'<button onclick="newGame()">Ván mới</button>':''}<button class="o" onclick="leave()">Rời phòng</button></div>${chatBox()}`;chatUpd()}
 /* ===== XUẤT HÀM CHO onclick TRONG HTML ===== */
-Object.assign(window,{cfg,saveCfg,playOffline,startLocal,choose,createRoom,joinRoom,leave,ready,startGame,newGame,sendChat,tg,tlPlay,tlPass,bcFlip,toast,render,toggleSuit});
+Object.assign(window,{tlHint,cfg,saveCfg,playOffline,startLocal,choose,createRoom,joinRoom,leave,ready,startGame,newGame,sendChat,tg,tlPlay,tlPass,bcFlip,toast,render,toggleSuit});
 window.addEventListener('offline',()=>badge(false));window.addEventListener('online',()=>{badge(true);room&&!local&&sb&&enterRoom(room.ma_phong)}); // tự kết nối lại khi có mạng
 initApp();
 </script></body></html>
