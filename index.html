@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SẢNH BÀI ONLINE</title>
+<style>
+:root{--g:#0a5c36;--gd:#063d24;--au:#d4af37;--w:#fff}
+*{box-sizing:border-box}
+body{margin:0;font-family:'Be Vietnam Pro',system-ui,sans-serif;background:radial-gradient(ellipse at top,var(--g),var(--gd));color:var(--w);min-height:100vh}
+button,input{font:inherit;padding:9px 13px;border-radius:9px;border:1px solid var(--au)}
+input{background:#fff;color:#222}
+button{background:var(--au);color:#2a2000;font-weight:700;border:0;cursor:pointer;min-height:40px}
+button.o{background:transparent;color:var(--au);border:1px solid var(--au)}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,.cd:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#v{max-width:980px;margin:0 auto;padding:14px}
+h1,h2,h3{margin:.3em 0;color:var(--au)}
+.card{background:#0004;border:1px solid #d4af3766;border-radius:14px;padding:12px;margin:10px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.gc{background:#0005;border:2px solid #d4af3744;border-radius:14px;padding:14px;cursor:pointer;text-align:center}
+.gc.on{border-color:var(--au);background:#d4af3722}
+.gc .ic{font-size:40px}.gc small{opacity:.85}
+.code{font-size:44px;letter-spacing:8px;color:var(--au);font-weight:800;text-align:center}
+.pl{display:inline-block;background:#0006;border:1px solid #d4af3755;border-radius:20px;padding:6px 12px;margin:3px}
+.cl{height:110px;overflow:auto;background:#0004;border-radius:8px;padding:6px;margin-bottom:6px;font-size:14px}
+#bd{position:fixed;top:8px;right:8px;background:#000a;padding:4px 10px;border-radius:14px;font-size:13px;z-index:9}
+#ts{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:99;display:flex;flex-direction:column;gap:6px}
+#ts div{background:#111;border:1px solid var(--au);padding:9px 14px;border-radius:9px}#ts .e{background:#7f1d1d}
+/* Bài vẽ bằng CSS */
+.cd{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;width:54px;height:78px;margin:2px;background:#fff;color:#111;border-radius:7px;font-size:19px;line-height:1.1;box-shadow:0 2px 5px #0006;cursor:pointer;user-select:none;transition:transform .12s;animation:deal .35s both}
+.cd.rd{color:#c01818}.cd.sel{transform:translateY(-16px);box-shadow:0 0 0 3px var(--au)}.cd.st{cursor:default}
+.cd.bk{background:repeating-linear-gradient(45deg,#7a1f1f,#7a1f1f 5px,#a02a2a 5px,#a02a2a 10px);color:transparent;border:2px solid #fff}
+@keyframes deal{from{transform:translateY(-120px) rotate(-25deg);opacity:0}}
+.hand{display:flex;flex-wrap:wrap;justify-content:center;padding-top:18px}
+.tb{min-height:100px;display:flex;flex-wrap:wrap;justify-content:center;align-items:center}
+.felt{background:radial-gradient(ellipse,#0e7a48,#074a2b);border:6px solid #5a3a14;border-radius:50% / 30%;padding:20px;text-align:center;margin:10px 0}
+.ops{display:flex;justify-content:space-around;flex-wrap:wrap;gap:6px}
+.op{background:#0006;border-radius:10px;padding:7px 12px;text-align:center;border:2px solid transparent}.op.turn{border-color:var(--au);box-shadow:0 0 12px var(--au)}
+.win{font-size:24px;color:var(--au);text-align:center;font-weight:800}
+.cf{position:fixed;top:-30px;font-size:26px;z-index:98;animation:fall 3s linear forwards;pointer-events:none}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+@media(max-width:600px){.cd{width:44px;height:66px;font-size:16px}.code{font-size:34px}}
+@media(prefers-reduced-motion:reduce){.cd,.cf{animation:none}}
+</style></head><body>
+<div id="bd">🔴 Mất kết nối</div><div id="v"></div><div id="ts"></div>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+/* ===== TRẠNG THÁI CHUNG ===== */
+// G: danh sách game (6 game hiển thị trong menu; phần 2 sẽ bổ sung logic cho 4 game còn lại)
+const G={tl:{n:'Tiến Lên Miền Nam',i:'🃏',min:2,max:4,d:'13 lá/người, chặt 2, đôi thông',ok:1},
+ pho:{n:'Phỏm',i:'🀄',min:2,max:4,d:'Hạ phỏm, ăn bài, ù'},
+ xd:{n:'Xì Dách',i:'🎰',min:2,max:7,d:'Gần 21 nhất, Hit/Stand'},
+ bc:{n:'Ba Cây',i:'🎴',min:2,max:10,d:'3 lá, sáp > liêng > ảnh',ok:1},
+ mb:{n:'Mậu Binh',i:'🀅',min:4,max:4,d:'13 lá xếp 3 chi'},
+ sl:{n:'Sâm Lộc',i:'🎲',min:2,max:4,d:'10 lá, báo 1 lá, thối 2'}};
+const rk=['3','4','5','6','7','8','9','10','J','Q','K','A','2'],su=['♠','♣','♦','♥'];
+const R=i=>i>>2; // hạng 0..12 (3<...<K<A<2); id = hạng*4 + chất (♠<♣<♦<♥) → so id = so lá
+let sb,me,room=null,msgs=[],hand=[],sel=new Set(),pick='tl',ch=null,dealSeen=null,celeb=null,bySuit=false;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+const toast=(m,e)=>{const d=document.createElement('div');d.textContent=m;if(e)d.className='e';$('ts').append(d);setTimeout(()=>d.remove(),3200)};
+const nm=id=>room?.nguoi_choi.find(p=>p.id==id)?.ten||'?';
+/* ===== ÂM THANH (Web Audio) ===== */
+let ac;function beep(f=500,t=.08){try{ac??=new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+t)}catch(e){}}
+const sfx={deal:()=>[300,350,400].forEach((f,i)=>setTimeout(()=>beep(f,.06),i*90)),play:()=>beep(520),win:()=>[523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,.15),i*140)),chat:()=>beep(900,.05)};
+function confetti(){for(let i=0;i<40;i++){const d=document.createElement('div');d.className='cf';d.textContent=['🎉','✨','♠','♥','♦','♣'][i%6];d.style.left=Math.random()*100+'vw';d.style.animationDelay=Math.random()+'s';document.body.append(d);setTimeout(()=>d.remove(),4200)}}
+/* ===== KHỞI TẠO ===== */
+function cfg(){$('v').innerHTML=`<h1>🃏 SẢNH BÀI ONLINE</h1><div class="card"><h3>Kết nối Supabase</h3><p>Chơi giải trí với bạn bè, chỉ dùng điểm ảo.</p>
+ <div class="row"><input id="cu" placeholder="Project URL" value="${esc(localStorage.sbu||'')}" style="flex:1 1 100%"><input id="ck" placeholder="Anon public key" value="${esc(localStorage.sbk||'')}" style="flex:1 1 100%"><input id="cn" placeholder="Tên của bạn" value="${esc(localStorage.ten||'')}" maxlength="16" style="flex:1 1 100%"><button onclick="saveCfg()">Lưu và vào sảnh</button></div></div>`}
+function saveCfg(){const u=$('cu').value.trim(),k=$('ck').value.trim(),t=$('cn').value.trim();if(!u||!k||!t)return toast('Nhập đủ URL, key và tên',1);localStorage.sbu=u;localStorage.sbk=k;localStorage.ten=t;initApp()}
+async function initApp(){
+ const u=localStorage.sbu,k=localStorage.sbk,t=localStorage.ten;if(!u||!k||!t)return cfg();
+ sb=createClient(u,k);let{data:{session}}=await sb.auth.getSession();
+ if(!session){const r=await sb.auth.signInAnonymously();if(r.error){toast('Lỗi đăng nhập ẩn danh: '+r.error.message,1);return cfg()}session=r.data.session}
+ me={id:session.user.id,ten:t};home()}
+const badge=ok=>{$('bd').textContent=ok?'🟢 Online':'🔴 Mất kết nối'};
+/* ===== TRANG CHỦ ===== */
+async function home(){
+ room=null;msgs=[];hand=[];sel.clear();dealSeen=null;ch&&sb.removeChannel(ch);ch=null;badge(navigator.onLine);
+ const old=new Date(Date.now()-2*36e5).toISOString(); // dọn phòng cũ > 2 giờ
+ await sb.from('phong').delete().lt('created_at',old);await sb.from('tay_bai').delete().lt('created_at',old);await sb.from('chat').delete().lt('created_at',old);
+ const{data:ls}=await sb.from('lichsu').select('*').eq('user_id',me.id).order('id',{ascending:false}).limit(5);
+ $('v').innerHTML=`<h1>🃏 SẢNH BÀI ONLINE</h1><div class="card row"><b>👤 ${esc(me.ten)}</b><span>💰 Điểm ảo: <b>${localStorage.diem||0}</b></span><button class="o" onclick="cfg()">Đổi tên / kết nối</button></div>
+ <div class="games">${Object.entries(G).map(([k,g])=>`<div class="gc ${pick==k?'on':''}" tabindex="0" onclick="choose('${k}')"><div class="ic">${g.i}</div><b>${g.n}</b><br><small>${g.min==g.max?g.min:g.min+'-'+g.max} người<br>${g.d}${g.ok?'':'<br>(có ở phần 2)'}</small></div>`).join('')}</div>
+ <div class="card row"><button onclick="createRoom()">➕ Tạo phòng ${G[pick].n}</button><input id="jc" placeholder="Mã phòng" maxlength="6" style="width:130px;text-transform:uppercase"><button class="o" onclick="joinRoom(document.getElementById('jc').value)">Vào phòng</button></div>
+ <div class="card"><h3>Lịch sử gần đây</h3>${(ls||[]).map(l=>`<div>${G[l.game]?.i||''} ${esc(l.ket_qua)} (${l.diem_thay_doi>0?'+':''}${l.diem_thay_doi})</div>`).join('')||'Chưa có ván nào.'}</div>`}
+const choose=k=>{pick=k;home()};
+/* ===== PHÒNG ===== */
+const genCode=()=>Array.from({length:6},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random()*32|0]).join('');
+async function createRoom(){
+ if(!G[pick].ok)return toast('Game này có ở phần 2. Chọn Tiến Lên hoặc Ba Cây.',1);
+ for(let i=0;i<3;i++){const ma=genCode();
+  const{error}=await sb.from('phong').insert({ma_phong:ma,game:pick,chu_phong:me.id,so_nguoi_toi_da:G[pick].max,nguoi_choi:[{id:me.id,ten:me.ten,ready:true}],bai_tren_ban:{}});
+  if(!error)return enterRoom(ma);if(i==2)toast('Lỗi tạo phòng: '+error.message,1)}}
+async function joinRoom(code){
+ code=(code||'').trim().toUpperCase();if(code.length!=6)return toast('Mã phòng gồm 6 ký tự',1);
+ const{data:r}=await sb.from('phong').select('*').eq('ma_phong',code).maybeSingle();
+ if(!r)return toast('Không tìm thấy phòng',1);
+ const has=r.nguoi_choi.some(p=>p.id==me.id);
+ if(!has){if(r.trang_thai!='cho')return toast('Phòng đang chơi',1);if(r.nguoi_choi.length>=r.so_nguoi_toi_da)return toast('Phòng đã đầy',1);
+  const{error}=await sb.from('phong').update({nguoi_choi:[...r.nguoi_choi,{id:me.id,ten:me.ten,ready:false}]}).eq('ma_phong',code);if(error)return toast(error.message,1)}
+ enterRoom(code)}
+async function enterRoom(code){
+ const{data}=await sb.from('phong').select('*').eq('ma_phong',code).single();room=data;dealSeen=null;
+ const c=await sb.from('chat').select('*').eq('ma_phong',code).order('id',{ascending:false}).limit(30);msgs=(c.data||[]).reverse();
+ ch&&sb.removeChannel(ch);
+ ch=sb.channel('room:'+code) // realtime: phòng + chat
+  .on('postgres_changes',{event:'*',schema:'public',table:'phong',filter:`ma_phong=eq.${code}`},p=>{if(!p.new)return;room=p.new;sync()})
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'chat',filter:`ma_phong=eq.${code}`},p=>{if(!msgs.some(m=>m.id==p.new.id)){msgs.push(p.new);if(p.new.nguoi_gui!=me.ten)sfx.chat();chatUpd()}})
+  .subscribe(s=>badge(s=='SUBSCRIBED'));
+ sync()}
+// mut: đọc bản mới nhất từ DB rồi kiểm tra/sửa (tránh tranh chấp lượt; DB là nguồn sự thật)
+async function mut(fn){
+ const{data:r}=await sb.from('phong').select('*').eq('ma_phong',room.ma_phong).single();
+ const patch=fn(r);if(!patch)return false;patch.updated_at=new Date().toISOString();
+ const{data,error}=await sb.from('phong').update(patch).eq('ma_phong',r.ma_phong).select().single();
+ if(error){toast(error.message,1);return false}room=data;return true}
+async function sync(){
+ if(!room)return;
+ if(room.trang_thai=='cho'){hand=[];sel.clear();dealSeen=null}
+ else if(room.bai_tren_ban.deal!=dealSeen){ // chỉ tải bài của mình khi có ván mới (RLS: chỉ đọc được bài của chính mình)
+  const{data}=await sb.from('tay_bai').select('bai').eq('ma_phong',room.ma_phong).eq('user_id',me.id).maybeSingle();
+  hand=data?.bai||[];dealSeen=room.bai_tren_ban.deal;sel.clear();sfx.deal()}
+ render()}
+function render(){
+ const ci=$('ci')?.value,f=document.activeElement?.id;
+ if(room.trang_thai=='cho')lobby();else if(room.game=='tl')render_tienlen();else render_bacay();
+ if(ci&&$('ci')){$('ci').value=ci;if(f=='ci')$('ci').focus()}}
+async function leave(){
+ const code=room.ma_phong;
+ await mut(r=>{const ps=r.nguoi_choi.filter(p=>p.id!=me.id);
+  if(!ps.length){sb.from('phong').delete().eq('ma_phong',code);return null}
+  // chủ phòng out → chuyển quyền; đang chơi mà có người out → hủy ván, về sảnh chờ
+  return{nguoi_choi:ps.map(p=>({...p,ready:r.trang_thai=='cho'?p.ready:p.id==(r.chu_phong==me.id?ps[0].id:r.chu_phong)})),chu_phong:r.chu_phong==me.id?ps[0].id:r.chu_phong,trang_thai:'cho',bai_tren_ban:{}}});
+ home()}
+const ready=()=>mut(r=>({nguoi_choi:r.nguoi_choi.map(p=>p.id==me.id?{...p,ready:!p.ready}:p)}));
+function lobby(){
+ const g=G[room.game],host=room.chu_phong==me.id,ps=room.nguoi_choi,all=ps.every(p=>p.ready)&&ps.length>=g.min;
+ $('v').innerHTML=`<h2>${g.i} ${g.n}</h2><div class="card"><div class="row" style="justify-content:center"><small>Mã phòng, gửi cho bạn bè:</small></div><div class="code">${room.ma_phong}</div>
+ <div class="row" style="justify-content:center"><button class="o" onclick="navigator.clipboard.writeText('${room.ma_phong}');toast('Đã copy mã')">📋 Copy</button></div></div>
+ <div class="card"><b>Người chơi ${ps.length}/${room.so_nguoi_toi_da}</b><br>${ps.map(p=>`<span class="pl">${p.id==room.chu_phong?'👑':'🙂'} ${esc(p.ten)} ${p.ready?'✅':'⏳'}</span>`).join('')}</div>
+ <div class="row">${host?`<button onclick="startGame()" ${all?'':'disabled'}>▶ Bắt đầu (cần ≥${g.min} người, tất cả sẵn sàng)</button>`:`<button onclick="ready()">${ps.find(p=>p.id==me.id)?.ready?'Hủy sẵn sàng':'Sẵn sàng'}</button>`}<button class="o" onclick="leave()">Rời phòng</button></div>${chatBox()}`;chatUpd()}
+/* ===== CHAT ===== */
+const chatBox=()=>`<div class="card"><div id="cl" class="cl"></div><div class="row"><input id="ci" placeholder="Chat..." maxlength="120" style="flex:1" onkeydown="if(event.key=='Enter')sendChat()"><button onclick="sendChat()">Gửi</button></div></div>`;
+function chatUpd(){const c=$('cl');if(!c)return;c.innerHTML=msgs.map(m=>`<div><b>${esc(m.nguoi_gui)}:</b> ${esc(m.noi_dung)}</div>`).join('');c.scrollTop=1e9}
+async function sendChat(){const t=$('ci').value.trim();if(!t)return;$('ci').value='';const{data,error}=await sb.from('chat').insert({ma_phong:room.ma_phong,nguoi_gui:me.ten,noi_dung:t}).select().single();if(error)return toast(error.message,1);if(!msgs.some(m=>m.id==data.id)){msgs.push(data);chatUpd()}}
+/* ===== BẮT ĐẦU VÁN: chủ phòng chia bài, mỗi người chỉ đọc được bài mình (bảng tay_bai + RLS) ===== */
+async function startGame(){
+ const ps=room.nguoi_choi,g=G[room.game];if(ps.length<g.min||!ps.every(p=>p.ready))return toast('Chưa đủ người hoặc chưa sẵn sàng',1);
+ const d=[...Array(52).keys()];for(let i=51;i>0;i--){const j=Math.random()*(i+1)|0;[d[i],d[j]]=[d[j],d[i]]}
+ const per=room.game=='tl'?13:3,hs=ps.map((p,i)=>({ma_phong:room.ma_phong,user_id:p.id,bai:d.slice(i*per,(i+1)*per).sort((a,b)=>a-b)}));
+ await sb.from('tay_bai').delete().eq('ma_phong',room.ma_phong);
+ const{error}=await sb.from('tay_bai').insert(hs);if(error)return toast('Lỗi chia bài: '+error.message,1);
+ const cnt={};ps.forEach(p=>cnt[p.id]=per);const deal=Date.now();let st={deal,cnt},turn=0;
+ if(room.game=='tl'){ // ván đầu 3♠ đi trước, ván sau người thắng đi trước
+  const w=ps.findIndex(p=>p.id==room.nguoi_thang),h=hs.findIndex(x=>x.bai.includes(0));
+  turn=w>=0?w:Math.max(h,0);st={...st,last:null,passes:[],first:w<0&&h>=0}}
+ else st={...st,rev:{}};
+ await mut(()=>({trang_thai:'choi',bai_tren_ban:st,luot_hien_tai:turn,nguoi_thang:null}))}
+const newGame=()=>mut(r=>({trang_thai:'cho',bai_tren_ban:{},nguoi_thang:r.nguoi_thang,nguoi_choi:r.nguoi_choi.map(p=>({...p,ready:p.id==r.chu_phong}))}));
+/* ===== QUÂN BÀI ===== */
+const cardH=(id,click)=>`<div class="cd ${R(id)==undefined?'':(id&3)>1?'rd':''} ${click?(sel.has(id)?'sel':''):'st'}" ${click?`tabindex="0" onclick="tg(${id})" onkeydown="if(event.key=='Enter')tg(${id})"`:''} style="animation-delay:${click?(hand.indexOf(id)*40):0}ms"><b>${rk[R(id)]}</b><span>${su[id&3]}</span></div>`;
+const backH=()=>`<div class="cd bk st">.</div>`;
+const toggleSuit=()=>{bySuit=!bySuit;render()};
+const tg=id=>{sel.has(id)?sel.delete(id):sel.add(id);render()};
+/* ===== KẾT THÚC VÁN: điểm ảo (localStorage) + lịch sử ===== */
+function endGame(won,d,text){
+ if(celeb==room.updated_at)return;celeb=room.updated_at;
+ localStorage.diem=(+localStorage.diem||0)+d;if(won){sfx.win();confetti()}
+ sb.from('lichsu').insert({user_id:me.id,ten:me.ten,game:room.game,ket_qua:text,diem_thay_doi:d}).then(()=>{})}
+/* ===== TIẾN LÊN: phân tích bộ bài (ids đã sắp tăng dần) ===== */
+function ana(ids){const n=ids.length,r=ids.map(R),k=ids[n-1];if(!n)return null;
+ if(r.every(x=>x==r[0]))return n<5?{t:['','s','p','t','q'][n],n,k}:null; // rác, đôi, 3 lá, tứ quý
+ if(n>=3&&!r.includes(12)){ // sảnh & đôi thông đều không có 2
+  if(r.every((x,i)=>!i||x==r[i-1]+1))return{t:'r',n,k};
+  if(n%2==0&&n>=6&&n<=8&&r.every((x,i)=>i%2?x==r[i-1]:!i||x==r[i-2]+1))return{t:'d',n,k}}
+ return null}
+// a có chặn được p không: cùng loại + cùng số lá + lớn hơn; hoặc chặt 2 / chặt tứ quý / chặt 3 đôi thông
+function beat(a,p){if(a.t==p.t&&a.n==p.n)return a.k>p.k;const two=R(p.k)==12;
+ if(p.t=='s'&&two)return a.t=='q'||a.t=='d';
+ if(p.t=='p'&&two)return a.t=='q'||(a.t=='d'&&a.n==8);
+ if(p.t=='d'&&p.n==6)return a.t=='q'||(a.t=='d'&&a.n==8);
+ if(p.t=='q')return a.t=='d'&&a.n==8;
+ return false}
+async function tlPlay(){
+ const ids=[...sel].sort((a,b)=>a-b),a=ana(ids);if(!a)return toast('Bộ bài không hợp lệ',1);
+ let msg='';
+ const ok=await mut(r=>{const st=r.bai_tren_ban,ps=r.nguoi_choi,i=ps.findIndex(p=>p.id==me.id);
+  if(r.trang_thai!='choi'||r.luot_hien_tai!=i){toast('Chưa tới lượt bạn',1);return null}
+  if(st.first&&!ids.includes(0)){toast('Ván đầu phải đánh 3♠',1);return null}
+  if(st.last&&!beat(a,st.last.a)){toast('Không chặn được bộ trên bàn',1);return null}
+  st.cnt[me.id]-=ids.length;st.last={ids,a,uid:me.id};st.passes=[];st.first=false;
+  return st.cnt[me.id]==0?{bai_tren_ban:st,trang_thai:'xong',nguoi_thang:me.id}:{bai_tren_ban:st,luot_hien_tai:(i+1)%ps.length}});
+ if(!ok)return;sfx.play();hand=hand.filter(x=>!ids.includes(x));sel.clear();
+ await sb.from('tay_bai').update({bai:hand}).eq('ma_phong',room.ma_phong).eq('user_id',me.id);render()}
+async function tlPass(){
+ const ok=await mut(r=>{const st=r.bai_tren_ban,ps=r.nguoi_choi,i=ps.findIndex(p=>p.id==me.id);
+  if(r.luot_hien_tai!=i||!st.last){toast('Không thể bỏ lượt lúc này',1);return null}
+  st.passes.push(me.id);
+  if(st.passes.length>=ps.length-1){const li=ps.findIndex(p=>p.id==st.last.uid);st.last=null;st.passes=[];return{bai_tren_ban:st,luot_hien_tai:li}} // mọi người bỏ → người đánh cuối đi tự do
+  let j=(i+1)%ps.length;while(st.passes.includes(ps[j].id))j=(j+1)%ps.length;
+  return{bai_tren_ban:st,luot_hien_tai:j}});
+ if(ok){sel.clear();render()}}
+function render_tienlen(){
+ const r=room,st=r.bai_tren_ban,ps=r.nguoi_choi,mi=ps.findIndex(p=>p.id==me.id),play=r.trang_thai=='choi',my=play&&r.luot_hien_tai==mi,cur=ps[r.luot_hien_tai];
+ if(!play&&r.nguoi_thang)endGame(r.nguoi_thang==me.id,r.nguoi_thang==me.id?10*(ps.length-1):-10,r.nguoi_thang==me.id?'Thắng Tiến Lên':'Thua Tiến Lên');
+ $('v').innerHTML=`<h2>🃏 Tiến Lên · ${r.ma_phong}</h2>
+ <div class="ops">${ps.filter(p=>p.id!=me.id).map(p=>`<div class="op ${play&&cur?.id==p.id?'turn':''}">${esc(p.ten)}<br>🂠 ×${st.cnt?.[p.id]??0}${st.passes?.includes(p.id)?'<br><small>bỏ lượt</small>':''}</div>`).join('')}</div>
+ <div class="felt">${!play?`<div class="win">🏆 ${esc(nm(r.nguoi_thang))} thắng!</div>`:''}<div class="tb">${st.last?st.last.ids.map(i=>cardH(i)).join(''):''}</div><small>${st.last?esc(nm(st.last.uid))+' vừa đánh':'Bàn trống, đánh tự do'}${play?' · Lượt: <b>'+esc(cur?.ten||'')+'</b>':''}</small></div>
+ <div class="hand">${(bySuit?[...hand].sort((a,b)=>(a&3)-(b&3)||a-b):hand).map(i=>cardH(i,1)).join('')}</div>
+ <div class="row" style="justify-content:center;margin-top:8px"><button onclick="tlPlay()" ${my&&sel.size?'':'disabled'}>Đánh</button><button class="o" onclick="tlPass()" ${my&&st.last?'':'disabled'}>Bỏ lượt</button><button class="o" onclick="toggleSuit()">Sắp xếp</button>${!play&&r.chu_phong==me.id?'<button onclick="newGame()">Ván mới</button>':''}<button class="o" onclick="leave()">Rời phòng</button></div>${chatBox()}`;chatUpd()}
+/* ===== BA CÂY: điểm = tổng % 10; Sáp > Liêng > Ảnh > 9...0 ===== */
+const nat=i=>{const x=R(i);return x<11?x+3:x-10}; // A=1, 2=2, 3..K = 3..13
+function bcScore(ids){const n=ids.map(nat).sort((a,b)=>a-b),pt=n.reduce((s,x)=>s+Math.min(x,10),0)%10;
+ if(n[0]==n[2])return{s:1000+n[0],l:'Sáp'};
+ if(n[1]==n[0]+1&&n[2]==n[1]+1)return{s:900+n[2],l:'Liêng'};
+ if(n[0]>=11)return{s:800,l:'Ảnh'};
+ return{s:pt,l:pt+' điểm'}}
+// Lật bài: mỗi người tự đưa bài của mình vào state; đủ người thì kết thúc ván
+const bcFlip=()=>mut(r=>{const st=r.bai_tren_ban;if(st.rev[me.id])return null;st.rev[me.id]=hand;
+ return Object.keys(st.rev).length>=r.nguoi_choi.length?{bai_tren_ban:st,trang_thai:'xong'}:{bai_tren_ban:st}}).then(ok=>ok&&sfx.play());
+function render_bacay(){
+ const r=room,st=r.bai_tren_ban,ps=r.nguoi_choi,done=r.trang_thai=='xong',mine=st.rev[me.id];
+ const sc={};ps.forEach(p=>{if(st.rev[p.id])sc[p.id]=bcScore(st.rev[p.id])});
+ let top=-1,ws=[];if(done){top=Math.max(...Object.values(sc).map(x=>x.s));ws=ps.filter(p=>sc[p.id].s==top)}
+ if(done){const won=ws.some(p=>p.id==me.id),L=ps.length-ws.length,d=won?Math.round(10*L/ws.length):-10;endGame(won,d,won?'Thắng Ba Cây ('+sc[me.id].l+')':'Thua Ba Cây ('+sc[me.id].l+')')}
+ $('v').innerHTML=`<h2>🎴 Ba Cây · ${r.ma_phong}</h2>${done?`<div class="win">🏆 ${ws.map(p=>esc(p.ten)).join(', ')} thắng (${sc[ws[0].id].l})</div>`:''}
+ <div class="card">${ps.map(p=>`<div class="row"><b style="min-width:90px">${esc(p.ten)}</b>${st.rev[p.id]?[...st.rev[p.id]].sort((a,b)=>a-b).map(i=>cardH(i)).join('')+` <b>${sc[p.id].l}</b>`:[0,1,2].map(backH).join('')+' <small>chưa lật</small>'}</div>`).join('')}</div>
+ ${mine?'':`<div class="hand">${hand.map(i=>cardH(i)).join('')}</div>`}
+ <div class="row" style="justify-content:center"><button onclick="bcFlip()" ${mine||done?'disabled':''}>🂠 Lật bài</button>${done&&r.chu_phong==me.id?'<button onclick="newGame()">Ván mới</button>':''}<button class="o" onclick="leave()">Rời phòng</button></div>${chatBox()}`;chatUpd()}
+/* ===== XUẤT HÀM CHO onclick TRONG HTML ===== */
+Object.assign(window,{cfg,saveCfg,choose,createRoom,joinRoom,leave,ready,startGame,newGame,sendChat,tg,tlPlay,tlPass,bcFlip,toast,render,toggleSuit});
+window.addEventListener('offline',()=>badge(false));window.addEventListener('online',()=>{badge(true);room&&enterRoom(room.ma_phong)}); // tự kết nối lại khi có mạng
+initApp();
+</script></body></html>
